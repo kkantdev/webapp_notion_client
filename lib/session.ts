@@ -1,0 +1,6 @@
+import { cookies } from "next/headers";
+import { createHmac, timingSafeEqual } from "crypto";
+export type PortalSession={clientId:string;clientName:string;expires:number};
+const secret=()=>process.env.SESSION_SECRET??(process.env.NODE_ENV==="production"?"":"development-only-change-me");const sign=(value:string)=>createHmac("sha256",secret()).update(value).digest("base64url");
+export async function createSessionToken(client:{id:string;name:string}){if(!secret())throw new Error("SESSION_SECRET must be set");const payload=Buffer.from(JSON.stringify({clientId:client.id,clientName:client.name,expires:Date.now()+604800000})).toString("base64url");return `${payload}.${sign(payload)}`}
+export async function getSession():Promise<PortalSession|null>{const token=(await cookies()).get("portal_session")?.value;if(!token)return null;const[payload,signature]=token.split(".");if(!payload||!signature)return null;const expected=sign(payload);if(signature.length!==expected.length||!timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))return null;try{const session=JSON.parse(Buffer.from(payload,"base64url").toString()) as PortalSession;return session.expires>Date.now()?session:null}catch{return null}}
